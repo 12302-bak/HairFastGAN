@@ -15,6 +15,9 @@ def _get_upfirdn2d_op():
     global _upfirdn2d_op, _upfirdn2d_checked
     if not _upfirdn2d_checked:
         _upfirdn2d_checked = True
+        if os.environ.get("HAIRFAST_DISABLE_CUDA_OPS") == "1":
+            _upfirdn2d_op = None
+            return _upfirdn2d_op
         try:
             _upfirdn2d_op = load(
                 "upfirdn2d",

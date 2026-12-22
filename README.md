@@ -115,6 +115,8 @@ python main.py --input_dir=input --output_dir=output
 ```
 Explicit `--face_path/--shape_path/--color_path` still takes priority and keeps the original single-result behavior.
 
+* Multi-GPU: for folder/batch mode with `--device=cuda` (no explicit GPU index) and multiple visible CUDA GPUs, experiments are split across all GPUs automatically (one worker process per GPU). Pass `--device=cuda:0` to force a single GPU, or restrict visibility with `CUDA_VISIBLE_DEVICES=0,1`.
+
 * To run the batch version, first create an image triples file (face/shape/color):
 ```
 cat > example.txt << EOF

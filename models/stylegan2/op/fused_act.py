@@ -15,6 +15,9 @@ def _get_fused():
     global _fused, _fused_checked
     if not _fused_checked:
         _fused_checked = True
+        if os.environ.get("HAIRFAST_DISABLE_CUDA_OPS") == "1":
+            _fused = None
+            return _fused
         try:
             _fused = load(
                 "fused",

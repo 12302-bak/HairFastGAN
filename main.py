@@ -1,9 +1,12 @@
 import argparse
+import copy
+import multiprocessing as mp
 import os
 import sys
 import time
 from pathlib import Path
 
+import torch
 from torchvision.utils import save_image
 from tqdm.auto import tqdm
 
@@ -11,11 +14,80 @@ from hair_swap import HairFast, get_parser
 from utils.image_utils import list_image_files
 
 
-def main(model_args, args):
+def _run_experiments(model_args, args, experiments, folder_mode, worker_id=None):
     load_start = time.perf_counter()
     hair_fast = HairFast(model_args)
-    print(f'[main] models loaded once in {time.perf_counter() - load_start:.2f}s', flush=True)
+    tag = f'[main][{model_args.device}]' if worker_id is not None else '[main]'
+    print(f'{tag} models loaded once in {time.perf_counter() - load_start:.2f}s', flush=True)
 
+    iterator = tqdm(experiments) if worker_id is None else experiments
+    for exp_index, exp in enumerate(iterator, 1):
+        if isinstance(exp, str):
+            file_1, file_2, file_3 = exp.split()
+        else:
+            file_1, file_2, file_3 = exp
+
+        face_path = args.input_dir / file_1
+        shape_path = args.input_dir / file_2
+        color_path = args.input_dir / file_3
+
+        base_name = '_'.join([path.stem for path in (face_path, shape_path, color_path)])
+        exp_name = base_name if model_args.save_all else None
+
+        if worker_id is not None:
+            print(f'{tag} [{exp_index}/{len(experiments)}] '
+                  f'{face_path.name} + {shape_path.name} + {color_path.name}', flush=True)
+
+        if folder_mode:
+            output_dir = args.output_dir / 'face'
+            os.makedirs(output_dir, exist_ok=True)
+            output_image_path = output_dir / f'{base_name}.png'
+        elif isinstance(exp, str) or args.result_path is None:
+            os.makedirs(args.output_dir, exist_ok=True)
+            output_image_path = args.output_dir / f'{base_name}.png'
+        else:
+            os.makedirs(args.result_path.parent, exist_ok=True)
+            output_image_path = args.result_path
+
+        final_image = hair_fast.swap(face_path, shape_path, color_path,
+                                     benchmark=args.benchmark, exp_name=exp_name)
+        save_image(final_image, output_image_path)
+
+
+def _parallel_devices(device, num_experiments):
+    device = str(device)
+    if device != 'cuda' or not torch.cuda.is_available() or num_experiments < 2:
+        return []
+    gpu_count = torch.cuda.device_count()
+    if gpu_count < 2:
+        return []
+    return [f'cuda:{i}' for i in range(min(gpu_count, num_experiments))]
+
+
+def _split_experiments(experiments, num_chunks):
+    n = len(experiments)
+    return [experiments[i * n // num_chunks:(i + 1) * n // num_chunks] for i in range(num_chunks)]
+
+
+def _precompile_cuda_ops():
+    try:
+        from models.stylegan2.op.fused_act import _get_fused
+        from models.stylegan2.op.upfirdn2d import _get_upfirdn2d_op
+        if _get_fused() is None or _get_upfirdn2d_op() is None:
+            os.environ['HAIRFAST_DISABLE_CUDA_OPS'] = '1'
+    except Exception:
+        os.environ['HAIRFAST_DISABLE_CUDA_OPS'] = '1'
+
+
+def _worker_entry(model_args, args, experiments, folder_mode, device, worker_id):
+    if torch.cuda.is_available():
+        torch.cuda.set_device(torch.device(device))
+    worker_model_args = copy.copy(model_args)
+    worker_model_args.device = device
+    _run_experiments(worker_model_args, args, experiments, folder_mode, worker_id=worker_id)
+
+
+def main(model_args, args):
     experiments: list[str | tuple[str | Path, str | Path, str | Path]] = []
     folder_mode = False
     if args.file_path is not None:
@@ -57,32 +129,30 @@ def main(model_args, args):
             f'Available entries in {args.input_dir}: {available}'
         )
 
-    for exp in tqdm(experiments):
-        if isinstance(exp, str):
-            file_1, file_2, file_3 = exp.split()
-        else:
-            file_1, file_2, file_3 = exp
-
-        face_path = args.input_dir / file_1
-        shape_path = args.input_dir / file_2
-        color_path = args.input_dir / file_3
-
-        base_name = '_'.join([path.stem for path in (face_path, shape_path, color_path)])
-        exp_name = base_name if model_args.save_all else None
-
-        if folder_mode:
-            output_dir = args.output_dir / 'face'
-            os.makedirs(output_dir, exist_ok=True)
-            output_image_path = output_dir / f'{base_name}.png'
-        elif isinstance(exp, str) or args.result_path is None:
-            os.makedirs(args.output_dir, exist_ok=True)
-            output_image_path = args.output_dir / f'{base_name}.png'
-        else:
-            os.makedirs(args.result_path.parent, exist_ok=True)
-            output_image_path = args.result_path
-
-        final_image = hair_fast.swap(face_path, shape_path, color_path, benchmark=args.benchmark, exp_name=exp_name)
-        save_image(final_image, output_image_path)
+    devices = _parallel_devices(model_args.device, len(experiments))
+    if devices:
+        print(f'[main] parallel mode: {len(experiments)} experiments across {len(devices)} GPUs '
+              f'({", ".join(devices)})', flush=True)
+        _precompile_cuda_ops()
+        chunks = _split_experiments(experiments, len(devices))
+        ctx = mp.get_context('spawn')
+        processes = []
+        for worker_id, (device, chunk) in enumerate(zip(devices, chunks)):
+            proc = ctx.Process(
+                target=_worker_entry,
+                args=(model_args, args, chunk, folder_mode, device, worker_id),
+            )
+            proc.start()
+            processes.append((device, proc))
+        failed = []
+        for device, proc in processes:
+            proc.join()
+            if proc.exitcode != 0:
+                failed.append((device, proc.exitcode))
+        if failed:
+            raise RuntimeError(f'Some GPU workers failed: {failed}')
+    else:
+        _run_experiments(model_args, args, experiments, folder_mode)
 
 
 if __name__ == "__main__":
