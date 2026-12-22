@@ -21,8 +21,22 @@ weight_dic = {'afhqwild.pt': 'https://drive.google.com/file/d/14OnzO4QWaAytKXVqc
 
 
 def download_weight(weight_path):
-    gdown.download(weight_dic[os.path.basename(weight_path)],
-                   output=weight_path, fuzzy=True)
+    os.makedirs(os.path.dirname(weight_path) or '.', exist_ok=True)
+    name = os.path.basename(weight_path)
+    hf_paths = {
+        'ffhq.pt': 'pretrained_models/StyleGAN/ffhq.pt',
+        'seg.pth': 'pretrained_models/BiSeNet/seg.pth',
+    }
+    if name in hf_paths:
+        try:
+            from huggingface_hub import hf_hub_download
+            import shutil
+            cached = hf_hub_download('AIRI-Institute/HairFastGAN', hf_paths[name])
+            shutil.copy(cached, weight_path)
+            return
+        except Exception as e:
+            print(f'HF download failed ({e}), trying Google Drive fallback')
+    gdown.download(weight_dic[name], output=weight_path, fuzzy=True)
 
 
 def is_url(obj: Any) -> bool:

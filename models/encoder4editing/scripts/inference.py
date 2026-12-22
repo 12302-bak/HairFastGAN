@@ -28,7 +28,7 @@ def main(args):
     # Check if latents exist
     latents_file_path = os.path.join(args.save_dir, 'latents.pt')
     if os.path.exists(latents_file_path):
-        latent_codes = torch.load(latents_file_path).to(device)
+        latent_codes = torch.load(latents_file_path, weights_only=False).to(device)
     else:
         latent_codes = get_all_latents(net, data_loader, args.n_sample, is_cars=is_cars)
         torch.save(latent_codes, latents_file_path)

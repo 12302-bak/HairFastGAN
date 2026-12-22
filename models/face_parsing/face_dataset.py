@@ -44,7 +44,7 @@
 #     def __getitem__(self, idx):
 #         impth = self.imgs[idx]
 #         img = Image.open(osp.join(self.rootpth, 'CelebA-HQ-img', impth))
-#         img = img.resize((512, 512), Image.BILINEAR)
+#         img = img.resize((512, 512), Image.Resampling.BILINEAR)
 #         label = Image.open(osp.join(self.rootpth, 'Mask_less', impth[:-3]+'png')).convert('P')
 #         # print(np.unique(np.array(label)))
 #         if self.mode == 'scripts':

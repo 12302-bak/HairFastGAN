@@ -565,7 +565,7 @@ class Generator(nn.Module):
             return image, None
 
     def generate_im_from_w_space(self, code, noises=None):
-        latent = torch.from_numpy(code).cuda()
+        latent = torch.from_numpy(code).to(next(self.parameters()).device)
         I_G, _ = self([latent], input_is_latent=True, return_latents=False, noise=noises, start_layer=0,
                            end_layer=8)
         I_G_0_1 = (I_G + 1) / 2
@@ -573,14 +573,14 @@ class Generator(nn.Module):
         return im
 
     def generate_initial_intermediate(self, code, noises=None):
-        latent = torch.from_numpy(code).cuda()
+        latent = torch.from_numpy(code).to(next(self.parameters()).device)
         intermediate, _ = self([latent], input_is_latent=True, return_latents=False, noise=noises,
                                             start_layer=0, end_layer=3)
         return intermediate
 
 
     def update_on_FS(self, code, initial_intermediate, initial_F, initial_S, noises=None):
-        latent = torch.from_numpy(code).cuda()
+        latent = torch.from_numpy(code).to(next(self.parameters()).device)
         intermediate, _ = self([latent], input_is_latent=True, return_latents=False, noise=noises,
                                start_layer=0, end_layer=3)
 

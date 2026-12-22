@@ -160,7 +160,7 @@ class Solver:
         if cfg.gan_type == 'lsgan':
             loss_dis = torch.mean((dis_res - 1) ** 2)
         elif cfg.gan_type == 'nsgan':
-            all1 = torch.ones_like(dis_res.data).cuda()
+            all1 = torch.ones_like(dis_res.data).to(dis_res.device)
             loss_dis = torch.mean(F.binary_cross_entropy(torch.sigmoid(dis_res), all1))
         elif cfg.gan_type == 'wgan_gp':
             loss_dis = - torch.mean(dis_res)
@@ -178,8 +178,8 @@ class Solver:
         if cfg.gan_type == 'lsgan':
             loss_dis = torch.mean((dis0 - 0) ** 2) + torch.mean((dis1 - 1) ** 2)
         elif cfg.gan_type == 'nsgan':
-            all0 = torch.zeros_like(dis0.data).cuda()
-            all1 = torch.ones_like(dis1.data).cuda()
+            all0 = torch.zeros_like(dis0.data).to(dis0.device)
+            all1 = torch.ones_like(dis1.data).to(dis1.device)
             loss_dis = torch.mean(F.binary_cross_entropy(torch.sigmoid(dis0), all0) +
                                   F.binary_cross_entropy(torch.sigmoid(dis1), all1))
         elif cfg.gan_type == 'wgan_gp':

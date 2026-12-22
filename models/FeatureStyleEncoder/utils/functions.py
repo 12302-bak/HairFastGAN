@@ -87,7 +87,7 @@ def unnormalize_axis(x,L):
 
 def torch_flow_to_th_sampling_grid(flow,h_src,w_src,use_cuda=False):
     b,c,h_tgt,w_tgt=flow.size()
-    grid_y, grid_x = torch.meshgrid(torch.tensor(range(1,w_tgt+1)),torch.tensor(range(1,h_tgt+1)))
+    grid_y, grid_x = torch.meshgrid(torch.tensor(range(1,w_tgt+1)),torch.tensor(range(1,h_tgt+1)), indexing='ij')
     disp_x=flow[:,0,:,:]
     disp_y=flow[:,1,:,:]
     source_x=grid_x.unsqueeze(0).repeat(b,1,1).type_as(flow)+disp_x

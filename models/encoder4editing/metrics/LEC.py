@@ -51,8 +51,8 @@ class LEC:
     def _filter_outliers(arr):
         arr = np.array(arr)
 
-        lo = np.percentile(arr, 1, interpolation="lower")
-        hi = np.percentile(arr, 99, interpolation="higher")
+        lo = np.percentile(arr, 1, method="lower")
+        hi = np.percentile(arr, 99, method="higher")
         return np.extract(
             np.logical_and(lo <= arr, arr <= hi), arr
         )
@@ -120,7 +120,7 @@ if __name__ == "__main__":
 
     # In the following example, we are using an InterfaceGAN based editing to calculate the LEC metric.
     # Change the provided example according to your domain and needs.
-    direction = torch.load('../editings/interfacegan_directions/age.pt').to(device)
+    direction = torch.load('../editings/interfacegan_directions/age.pt', weights_only=False).to(device)
 
     def edit_func_example(codes):
         return codes + 3 * direction

@@ -58,13 +58,13 @@ class Trainer:
 
         with dnnlib.util.open_url("pretrained_models/StyleGAN/ffhq.pkl") as f:
             data = _LegacyUnpickler(f).load()
-        self.discriminator = data['D'].cuda().eval()
+        self.discriminator = data['D'].to(self.device).eval()
         self.disc_optim = torch.optim.Adam(self.discriminator.parameters(), lr=3e-4, betas=(0.9, 0.999), amsgrad=False,
                                            weight_decay=0)
 
         self.seg = BiSeNet(n_classes=16)
         self.seg.to(self.device)
-        self.seg.load_state_dict(torch.load('pretrained_models/BiSeNet/seg.pth'))
+        self.seg.load_state_dict(torch.load('pretrained_models/BiSeNet/seg.pth', map_location=self.device, weights_only=False))
         self.seg.eval()
 
         toggle_grad(self.discriminator, False)
@@ -88,7 +88,7 @@ class Trainer:
 
     @torch.no_grad()
     def generate_mask(self, I):
-        IM = (self.downsample_512(I) - seg_mean) / seg_std
+        IM = (self.downsample_512(I) - seg_mean.to(I.device)) / seg_std.to(I.device)
         down_seg, _, _ = self.seg(IM)
         current_mask = torch.argmax(down_seg, dim=1).long().float()
         HM_X = torch.where(current_mask == 10, torch.ones_like(current_mask), torch.zeros_like(current_mask))
@@ -112,7 +112,7 @@ class Trainer:
             self.logger.save(f'{tmp_dir}/{name}.pth', save_online)
 
     def load_model(self, checkpoint_path):
-        checkpoint = torch.load(checkpoint_path)
+        checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
         if 'D' in checkpoint:
             self.discriminator.load_state_dict(checkpoint['D'], strict=False)
         if 'model_state_dict' in checkpoint:
@@ -285,7 +285,7 @@ class PostProcessModel(nn.Module):
         if not self.args.finetune:
             toggle_grad(self.encoder_face, False)
 
-        self.latent_avg = torch.load('pretrained_models/PostProcess/latent_avg.pt', map_location=torch.device('cuda'))
+        self.latent_avg = torch.load('pretrained_models/PostProcess/latent_avg.pt', map_location=self.device, weights_only=False)
         self.to_feature = FeatureiResnet([[1024, 2], [768, 2], [512, 2]])
 
         if self.args.use_mod:
@@ -333,7 +333,7 @@ def main(args):
 
     idx = 1
     while os.path.isfile(args.dataset / f'pp_part_{idx}.dataset'):
-        batch_data = torch.load(args.dataset / f'pp_part_{idx}.dataset')
+        batch_data = torch.load(args.dataset / f'pp_part_{idx}.dataset', map_location='cpu', weights_only=False)
         dataset.extend(batch_data)
         idx += 1
 

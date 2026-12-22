@@ -7,13 +7,26 @@ from torch.utils.cpp_extension import load
 
 
 module_path = os.path.dirname(__file__)
-upfirdn2d_op = load(
-    "upfirdn2d",
-    sources=[
-        os.path.join(module_path, "upfirdn2d.cpp"),
-        os.path.join(module_path, "upfirdn2d_kernel.cu"),
-    ],
-)
+_upfirdn2d_op = None
+_upfirdn2d_checked = False
+
+
+def _get_upfirdn2d_op():
+    global _upfirdn2d_op, _upfirdn2d_checked
+    if not _upfirdn2d_checked:
+        _upfirdn2d_checked = True
+        try:
+            _upfirdn2d_op = load(
+                "upfirdn2d",
+                sources=[
+                    os.path.join(module_path, "upfirdn2d.cpp"),
+                    os.path.join(module_path, "upfirdn2d_kernel.cu"),
+                ],
+            )
+        except Exception as e:
+            print(f"WARNING: falling back to native upfirdn2d ({e})")
+            _upfirdn2d_op = None
+    return _upfirdn2d_op
 
 
 class UpFirDn2dBackward(Function):
@@ -28,7 +41,7 @@ class UpFirDn2dBackward(Function):
 
         grad_output = grad_output.reshape(-1, out_size[0], out_size[1], 1)
 
-        grad_input = upfirdn2d_op.upfirdn2d(
+        grad_input = _get_upfirdn2d_op().upfirdn2d(
             grad_output,
             grad_kernel,
             down_x,
@@ -65,7 +78,7 @@ class UpFirDn2dBackward(Function):
 
         gradgrad_input = gradgrad_input.reshape(-1, ctx.in_size[2], ctx.in_size[3], 1)
 
-        gradgrad_out = upfirdn2d_op.upfirdn2d(
+        gradgrad_out = _get_upfirdn2d_op().upfirdn2d(
             gradgrad_input,
             kernel,
             ctx.up_x,
@@ -115,7 +128,7 @@ class UpFirDn2d(Function):
 
         ctx.g_pad = (g_pad_x0, g_pad_x1, g_pad_y0, g_pad_y1)
 
-        out = upfirdn2d_op.upfirdn2d(
+        out = _get_upfirdn2d_op().upfirdn2d(
             input, kernel, up_x, up_y, down_x, down_y, pad_x0, pad_x1, pad_y0, pad_y1
         )
         # out = out.view(major, out_h, out_w, minor)
@@ -143,17 +156,13 @@ class UpFirDn2d(Function):
 
 
 def upfirdn2d(input, kernel, up=1, down=1, pad=(0, 0)):
-    if input.device.type == "cpu":
-        out = upfirdn2d_native(
-            input, kernel, up, up, down, down, pad[0], pad[1], pad[0], pad[1]
-        )
-
-    else:
-        out = UpFirDn2d.apply(
+    if input.device.type == "cuda" and _get_upfirdn2d_op() is not None:
+        return UpFirDn2d.apply(
             input, kernel, (up, up), (down, down), (pad[0], pad[1], pad[0], pad[1])
         )
-
-    return out
+    return upfirdn2d_native(
+        input, kernel, up, up, down, down, pad[0], pad[1], pad[0], pad[1]
+    )
 
 
 def upfirdn2d_native(

@@ -82,7 +82,7 @@ def train_worker(world_rank, world_size, nodes_size, args):
             pretrained_weight = args.pretrained_weight
 
         try:
-            checkpoint = torch.load(pretrained_weight)
+            checkpoint = torch.load(pretrained_weight, weights_only=False)
             net.load_state_dict(checkpoint["net"], strict=False)
             if net_ema is not None:
                 net_ema.load_state_dict(checkpoint["net_ema"], strict=False)

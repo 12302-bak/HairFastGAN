@@ -10,7 +10,6 @@ from PIL import Image
 from torch.autograd import grad
 from torchvision import transforms, utils
 
-import face_alignment
 import lpips
 
 current_dir = os.path.abspath(os.path.dirname(__file__))
@@ -111,7 +110,7 @@ def unnormalize_axis(x,L):
 
 def torch_flow_to_th_sampling_grid(flow,h_src,w_src,use_cuda=False):
     b,c,h_tgt,w_tgt=flow.size()
-    grid_y, grid_x = torch.meshgrid(torch.tensor(range(1,w_tgt+1)),torch.tensor(range(1,h_tgt+1)))
+    grid_y, grid_x = torch.meshgrid(torch.tensor(range(1,w_tgt+1)),torch.tensor(range(1,h_tgt+1)), indexing='ij')
     disp_x=flow[:,0,:,:]
     disp_y=flow[:,1,:,:]
     source_x=grid_x.unsqueeze(0).repeat(b,1,1).type_as(flow)+disp_x
@@ -120,7 +119,7 @@ def torch_flow_to_th_sampling_grid(flow,h_src,w_src,use_cuda=False):
     source_y_norm=normalize_axis(source_y,h_src) 
     sampling_grid=torch.cat((source_x_norm.unsqueeze(3), source_y_norm.unsqueeze(3)), dim=3)
     if use_cuda:
-        sampling_grid = sampling_grid.cuda()
+        sampling_grid = sampling_grid.to(flow.device)
     return sampling_grid
 
 def warp_image_torch(image, flow):
@@ -187,17 +186,17 @@ class Trainer(nn.Module):
 
     def initialize(self, stylegan_model_path, arcface_model_path, parsing_model_path):
         # load StyleGAN model
-        stylegan_state_dict = torch.load(stylegan_model_path, map_location='cpu')
+        stylegan_state_dict = torch.load(stylegan_model_path, map_location='cpu', weights_only=False)
         self.StyleGAN.load_state_dict(get_keys(stylegan_state_dict, 'decoder'), strict=True)
         self.StyleGAN.to(self.device)
         # get StyleGAN average latent in w space and the noise inputs
         self.dlatent_avg = stylegan_state_dict['latent_avg'].to(self.device)
         self.noise_inputs = [getattr(self.StyleGAN.noises, f'noise_{i}').to(self.device) for i in range(self.StyleGAN.num_layers)]
         # load Arcface weight
-        self.Arcface.load_state_dict(torch.load(self.opts.arcface_model_path))
+        self.Arcface.load_state_dict(torch.load(self.opts.arcface_model_path, map_location='cpu', weights_only=False))
         self.Arcface.eval()
         # load face parsing net weight
-        self.parsing_net.load_state_dict(torch.load(self.opts.parsing_model_path))
+        self.parsing_net.load_state_dict(torch.load(self.opts.parsing_model_path, map_location='cpu', weights_only=False))
         self.parsing_net.eval()
         # load lpips net weight
         # self.loss_fn = lpips.LPIPS(net='alex', spatial=False)
@@ -413,10 +412,10 @@ class Trainer(nn.Module):
             torch.save(checkpoint_state, '{:s}/checkpoint'.format(log_dir)+'_'+str(n_epoch+1)+'.pth')
     
     def load_model(self, log_dir):
-        self.enc.load_state_dict(torch.load('{:s}/enc.pth.tar'.format(log_dir)))
+        self.enc.load_state_dict(torch.load('{:s}/enc.pth.tar'.format(log_dir), map_location=self.device, weights_only=False))
 
     def load_checkpoint(self, checkpoint_path):
-        state_dict = torch.load(checkpoint_path)
+        state_dict = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
         self.enc.load_state_dict(state_dict['enc_state_dict'])
         self.enc_opt.load_state_dict(state_dict['enc_opt_state_dict'])
         self.enc_scheduler.load_state_dict(state_dict['enc_scheduler_state_dict'])

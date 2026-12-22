@@ -96,8 +96,8 @@ class StyleLoss(nn.Module):
         return loss
 
     def forward(self, x, x_hat, mask1=None, mask2=None):
-        x = x.cuda()
-        x_hat = x_hat.cuda()
+        x = x.to(x_hat.device)
+        x_hat = x_hat.to(x.device)
 
         # resize images to 256px resolution
         N, C, H, W = x.shape

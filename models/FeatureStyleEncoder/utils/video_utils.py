@@ -243,13 +243,13 @@ def align_frames(img_dir, save_dir, output_size=1024, transform_size=1024, optic
             img = np.pad(np.float32(img), ((pad[1], pad[3]), (pad[0], pad[2]), (0, 0)), 'reflect')
             h, w, _ = img.shape
             y, x, _ = np.ogrid[:h, :w, :1]
-            img = Image.fromarray(np.uint8(np.clip(np.rint(img), 0, 255)), 'RGB')
+            img = Image.fromarray(np.uint8(np.clip(np.rint(img), 0, 255)))
             quad += pad[:2]
         # Transform.
-        img = img.transform((transform_size, transform_size), Image.QUAD, (quad + 0.5).flatten(), Image.BILINEAR)
+        img = img.transform((transform_size, transform_size), Image.Transform.QUAD, (quad + 0.5).flatten(), Image.Resampling.BILINEAR)
 
         # resizing
-        img_pil = img.resize((output_size, output_size), Image.LANCZOS)
+        img_pil = img.resize((output_size, output_size), Image.Resampling.LANCZOS)
         img_pil.save(save_dir+img_name)
 
     create_video(landmark_out_dir)
@@ -262,7 +262,7 @@ def find_coeffs(pa, pb):
     for p1, p2 in zip(pa, pb):
         matrix.append([p1[0], p1[1], 1, 0, 0, 0, -p2[0]*p1[0], -p2[0]*p1[1]])
         matrix.append([0, 0, 0, p1[0], p1[1], 1, -p2[1]*p1[0], -p2[1]*p1[1]])
-    A = np.matrix(matrix, dtype=np.float)
+    A = np.matrix(matrix, dtype=float)
     B = np.array(pb).reshape(8)
     res = np.dot(np.linalg.inv(A.T * A) * A.T, B)
     return np.array(res).reshape(8)
@@ -292,7 +292,7 @@ def video_reproject(orig_dir_path, recon_dir_path, save_dir_path, state_dir_path
             [(quad_f[0], quad_f[1]), (quad_f[2] , quad_f[3]), (quad_f[4], quad_f[5]), (quad_f[6], quad_f[7])],
             [(0, 0), (0, 1024), (1024, 1024), (1024, 0)])
         crop_size = (quad_0[2] - quad_0[0], quad_0[3] - quad_0[1])
-        img_2 = img_2.transform(crop_size, Image.PERSPECTIVE, coeffs, Image.BICUBIC)
+        img_2 = img_2.transform(crop_size, Image.Transform.PERSPECTIVE, coeffs, Image.Resampling.BICUBIC)
         output = img_0.copy()
         output.paste(img_2, (int(quad_0[0]), int(quad_0[1])))
         
@@ -302,7 +302,7 @@ def video_reproject(orig_dir_path, recon_dir_path, save_dir_path, state_dir_path
         mask = cv2.dilate(mask, kernel, iterations=5)
         """
         crop_mask = Image.open(mask_dir_path + img_list_0[idx])
-        crop_mask = crop_mask.transform(crop_size, Image.PERSPECTIVE, coeffs, Image.BICUBIC)
+        crop_mask = crop_mask.transform(crop_size, Image.Transform.PERSPECTIVE, coeffs, Image.Resampling.BICUBIC)
         mask = Image.fromarray(np.zeros(np.array(img_0).shape, np.array(img_0).dtype))
         mask.paste(crop_mask, (int(quad_0[0]), int(quad_0[1])))
         mask = pil_to_cv2(mask)
@@ -395,7 +395,7 @@ def align_image(img_dir, save_dir, output_size=1024, transform_size=1024, format
         if shrink > 1:
             print('shrink!')
             rsize = (int(np.rint(float(img.size[0]) / shrink)), int(np.rint(float(img.size[1]) / shrink)))
-            img = img.resize(rsize, Image.ANTIALIAS)
+            img = img.resize(rsize, getattr(Image, "Resampling", Image).LANCZOS)
             quad /= shrink
             qsize /= shrink
         """
@@ -418,11 +418,11 @@ def align_image(img_dir, save_dir, output_size=1024, transform_size=1024, format
             img = np.pad(np.float32(img), ((pad[1], pad[3]), (pad[0], pad[2]), (0, 0)), 'edge')
             h, w, _ = img.shape
             y, x, _ = np.ogrid[:h, :w, :1]
-            img = Image.fromarray(np.uint8(np.clip(np.rint(img), 0, 255)), 'RGB')
+            img = Image.fromarray(np.uint8(np.clip(np.rint(img), 0, 255)))
             quad += pad[:2]
         # Transform.
-        img = img.transform((transform_size, transform_size), Image.QUAD, (quad + 0.5).flatten(), Image.BILINEAR)
-        img_pil = img.resize((output_size, output_size), Image.LANCZOS)
+        img = img.transform((transform_size, transform_size), Image.Transform.QUAD, (quad + 0.5).flatten(), Image.Resampling.BILINEAR)
+        img_pil = img.resize((output_size, output_size), Image.Resampling.LANCZOS)
         
         # resizing
         img_pil.save(save_dir+img_name)
@@ -441,7 +441,7 @@ def generate_mask(img_dir, save_dir, parsing_net, labels=[1,2,3,4,5,6,9,10,11,12
 
     for img_name in img_list:
         img_path = os.path.join(img_dir, img_name)
-        img = Image.open(img_path).resize((512, 512), Image.LANCZOS)
+        img = Image.open(img_path).resize((512, 512), Image.Resampling.LANCZOS)
         x_1 = img_to_tensor(img).unsqueeze(0).to(device)
         out_1 = parsing_net(x_1)
         parsing = out_1[0].squeeze(0).detach().cpu().numpy().argmax(0)
@@ -449,6 +449,6 @@ def generate_mask(img_dir, save_dir, parsing_net, labels=[1,2,3,4,5,6,9,10,11,12
         for j in labels:
             mask = np.where(mask==j, 255, mask)
         mask = np.where(mask==255, 255, 0)
-        mask_pil = Image.fromarray(np.uint8(mask)).resize(output_size, Image.LANCZOS)
+        mask_pil = Image.fromarray(np.uint8(mask)).resize(output_size, Image.Resampling.LANCZOS)
         save_path = os.path.join(save_dir, img_name)
         mask_pil.save(save_path)

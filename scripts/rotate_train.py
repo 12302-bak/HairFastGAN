@@ -64,22 +64,26 @@ class Trainer:
 
         self.net = Net(Namespace(size=1024, ckpt='pretrained_models/StyleGAN/ffhq.pt', channel_multiplier=2, latent=512,
                                  n_mlp=8, device=self.device))
-        self.e4e = setup_model('pretrained_models/encoder4editing/e4e_ffhq_encode.pt', 'cuda')[0]
+        self.e4e = setup_model('pretrained_models/encoder4editing/e4e_ffhq_encode.pt', self.device)[0]
         self.arc_face = iresnet100()
-        self.arc_face.load_state_dict(torch.load("pretrained_models/ArcFace/backbone_r100.pth"))
-        self.arc_face.eval().cuda()
+        self.arc_face.load_state_dict(torch.load("pretrained_models/ArcFace/backbone_r100.pth", map_location=self.device, weights_only=False))
+        self.arc_face.eval().to(self.device)
         self.toArcface = T.Compose([
             T.Resize((112, 112)),
             T.Normalize(0.5, 0.5)
         ])
 
         # init landmarks
+        if not hasattr(utility, 'landmarks_arg'):
+            utility.landmarks_arg = Namespace(
+                config_name='alignment',
+                pretrained_weight='pretrained_models/STAR/WFLW_STARLoss_NME_4_02_FR_2_32_AUC_0_605.pkl')
         config = utility.get_config(utility.landmarks_arg)
         self.kp_extractor = utility.get_net(config)
         model_path = utility.landmarks_arg.pretrained_weight
-        checkpoint = torch.load(model_path)
+        checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
         self.kp_extractor.load_state_dict(checkpoint["net"])
-        self.kp_extractor = self.kp_extractor.float().to('cuda')
+        self.kp_extractor = self.kp_extractor.float().to(self.device)
         self.kp_extractor.eval()
         self.toLandmarks = T.Compose([
             T.Resize((256, 256)),
@@ -100,7 +104,7 @@ class Trainer:
 
     def generate_key_points(self, batch):
         _, _, landmarks = self.kp_extractor(self.toLandmarks(batch))
-        final_marks_2D = (landmarks[:, :76] + 1) / 2 * torch.tensor([256 - 1, 256 - 1]).to('cuda').view(1, 1, 2)
+        final_marks_2D = (landmarks[:, :76] + 1) / 2 * torch.tensor([256 - 1, 256 - 1]).to(batch.device).view(1, 1, 2)
         return final_marks_2D
 
     @torch.no_grad()
@@ -120,7 +124,7 @@ class Trainer:
             self.logger.save(f'{tmp_dir}/{name}.pth', save_online)
 
     def load_model(self, checkpoint_path):
-        self.model.load_state_dict(torch.load(checkpoint_path)['model_state_dict'], strict=False)
+        self.model.load_state_dict(torch.load(checkpoint_path, map_location=self.device, weights_only=False)['model_state_dict'], strict=False)
 
     def calc_loss(self,
                   I_to,
@@ -317,7 +321,7 @@ class Rotate_dataset(Dataset):
 
 def main(args):
     seed_everything()
-    data = list(torch.load(args.dataset).values())
+    data = list(torch.load(args.dataset, map_location='cpu', weights_only=False).values())
 
     X_train, X_test = train_test_split(list(zip(data[0], data[1], data[2])), test_size=512, random_state=42)
 

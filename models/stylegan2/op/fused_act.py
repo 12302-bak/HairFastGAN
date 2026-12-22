@@ -7,13 +7,26 @@ from torch.autograd import Function
 from torch.utils.cpp_extension import load
 
 module_path = os.path.dirname(__file__)
-fused = load(
-    "fused",
-    sources=[
-        os.path.join(module_path, "fused_bias_act.cpp"),
-        os.path.join(module_path, "fused_bias_act_kernel.cu"),
-    ],
-)
+_fused = None
+_fused_checked = False
+
+
+def _get_fused():
+    global _fused, _fused_checked
+    if not _fused_checked:
+        _fused_checked = True
+        try:
+            _fused = load(
+                "fused",
+                sources=[
+                    os.path.join(module_path, "fused_bias_act.cpp"),
+                    os.path.join(module_path, "fused_bias_act_kernel.cu"),
+                ],
+            )
+        except Exception as e:
+            print(f"WARNING: falling back to native fused_leaky_relu ({e})")
+            _fused = None
+    return _fused
 
 
 class FusedLeakyReLUFunctionBackward(Function):
@@ -25,7 +38,7 @@ class FusedLeakyReLUFunctionBackward(Function):
 
         empty = grad_output.new_empty(0)
 
-        grad_input = fused.fused_bias_act(
+        grad_input = _get_fused().fused_bias_act(
             grad_output, empty, out, 3, 1, negative_slope, scale
         )
 
@@ -41,7 +54,7 @@ class FusedLeakyReLUFunctionBackward(Function):
     @staticmethod
     def backward(ctx, gradgrad_input, gradgrad_bias):
         (out,) = ctx.saved_tensors
-        gradgrad_out = fused.fused_bias_act(
+        gradgrad_out = _get_fused().fused_bias_act(
             gradgrad_input, gradgrad_bias, out, 3, 1, ctx.negative_slope, ctx.scale
         )
 
@@ -52,7 +65,7 @@ class FusedLeakyReLUFunction(Function):
     @staticmethod
     def forward(ctx, input, bias, negative_slope, scale):
         empty = input.new_empty(0)
-        out = fused.fused_bias_act(input, bias, empty, 3, 0, negative_slope, scale)
+        out = _get_fused().fused_bias_act(input, bias, empty, 3, 0, negative_slope, scale)
         ctx.save_for_backward(out)
         ctx.negative_slope = negative_slope
         ctx.scale = scale
@@ -83,14 +96,12 @@ class FusedLeakyReLU(nn.Module):
 
 
 def fused_leaky_relu(input, bias, negative_slope=0.2, scale=2 ** 0.5):
-    if input.device.type == "cpu":
-        rest_dim = [1] * (input.ndim - bias.ndim - 1)
-        return (
-            F.leaky_relu(
-                input + bias.view(1, bias.shape[0], *rest_dim), negative_slope=0.2
-            )
-            * scale
-        )
-
-    else:
+    if input.device.type == "cuda" and _get_fused() is not None:
         return FusedLeakyReLUFunction.apply(input, bias, negative_slope, scale)
+    rest_dim = [1] * (input.ndim - bias.ndim - 1)
+    return (
+        F.leaky_relu(
+            input + bias.view(1, bias.shape[0], *rest_dim), negative_slope=negative_slope
+        )
+        * scale
+    )

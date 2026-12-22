@@ -99,8 +99,8 @@ def latent_manipulation(opts, align_dir_path, process_dir_path):
     trainer.initialize(opts.stylegan_model_path, opts.arcface_model_path, opts.parsing_model_path)  
     trainer.to(device)
     
-    state_dict = torch.load(opts.pretrained_model_path)#os.path.join(opts.log_path, opts.config + '/checkpoint.pth'))
-    trainer.enc.load_state_dict(torch.load(opts.pretrained_model_path))
+    state_dict = torch.load(opts.pretrained_model_path, weights_only=False)#os.path.join(opts.log_path, opts.config + '/checkpoint.pth'))
+    trainer.enc.load_state_dict(torch.load(opts.pretrained_model_path, weights_only=False))
     trainer.enc.eval()
     
     with torch.no_grad():
@@ -146,7 +146,7 @@ elif opts.function == 'align_frames':
     align_frames(orig_dir_path, align_dir_path, output_size=1024, optical_flow=opts.optical_flow, filter_size=opts.filter_size)
     # parsing mask
     parsing_net = BiSeNet(n_classes=19)
-    parsing_net.load_state_dict(torch.load(opts.parsing_model_path))
+    parsing_net.load_state_dict(torch.load(opts.parsing_model_path, weights_only=False))
     parsing_net.eval()
     parsing_net.to(device)
     generate_mask(align_dir_path, mask_dir_path, parsing_net)

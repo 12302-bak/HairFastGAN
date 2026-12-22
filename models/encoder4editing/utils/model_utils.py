@@ -15,7 +15,7 @@ def get_latents(net, x):
 
 
 def setup_model(checkpoint_path, device='cuda'):
-    ckpt = torch.load(checkpoint_path, map_location='cpu')
+    ckpt = torch.load(checkpoint_path, map_location='cpu', weights_only=False)
     opts = ckpt['opts']
 
     opts['checkpoint_path'] = checkpoint_path
@@ -29,7 +29,7 @@ def setup_model(checkpoint_path, device='cuda'):
 
 
 def load_e4e_standalone(checkpoint_path, device='cuda'):
-    ckpt = torch.load(checkpoint_path, map_location='cpu')
+    ckpt = torch.load(checkpoint_path, map_location='cpu', weights_only=False)
     opts = argparse.Namespace(**ckpt['opts'])
     e4e = Encoder4Editing(50, 'ir_se', opts)
     e4e_dict = {k.replace('encoder.', ''): v for k, v in ckpt['state_dict'].items() if k.startswith('encoder.')}

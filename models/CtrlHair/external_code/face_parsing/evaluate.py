@@ -65,7 +65,7 @@ def evaluate(respth='./resources/test_res', dspth='./data', cp='model_final_diss
     net = BiSeNet(n_classes=n_classes)
     net.cuda()
     save_pth = osp.join('res/cp', cp)
-    net.load_state_dict(torch.load(save_pth))
+    net.load_state_dict(torch.load(save_pth, weights_only=False))
     net.eval()
 
     to_tensor = transforms.Compose([
@@ -75,7 +75,7 @@ def evaluate(respth='./resources/test_res', dspth='./data', cp='model_final_diss
     with torch.no_grad():
         for image_path in os.listdir(dspth):
             img = Image.open(osp.join(dspth, image_path))
-            image = img.resize((512, 512), Image.BILINEAR)
+            image = img.resize((512, 512), Image.Resampling.BILINEAR)
             img = to_tensor(image)
             img = torch.unsqueeze(img, 0)
             img = img.cuda()

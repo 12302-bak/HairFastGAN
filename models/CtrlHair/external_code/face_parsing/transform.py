@@ -22,8 +22,8 @@ class RandomCrop(object):
         if w < W or h < H:
             scale = float(W) / w if w < h else float(H) / h
             w, h = int(scale * w + 1), int(scale * h + 1)
-            im = im.resize((w, h), Image.BILINEAR)
-            lb = lb.resize((w, h), Image.NEAREST)
+            im = im.resize((w, h), Image.Resampling.BILINEAR)
+            lb = lb.resize((w, h), Image.Resampling.NEAREST)
         sw, sh = random.random() * (w - W), random.random() * (h - H)
         crop = int(sw), int(sh), int(sw) + W, int(sh) + H
         return dict(
@@ -69,8 +69,8 @@ class RandomScale(object):
         W, H = im.size
         scale = random.choice(self.scales)
         w, h = int(W * scale), int(H * scale)
-        return dict(im = im.resize((w, h), Image.BILINEAR),
-                    lb = lb.resize((w, h), Image.NEAREST),
+        return dict(im = im.resize((w, h), Image.Resampling.BILINEAR),
+                    lb = lb.resize((w, h), Image.Resampling.NEAREST),
                 )
 
 
@@ -105,7 +105,7 @@ class MultiScale(object):
         W, H = img.size
         sizes = [(int(W*ratio), int(H*ratio)) for ratio in self.scales]
         imgs = []
-        [imgs.append(img.resize(size, Image.BILINEAR)) for size in sizes]
+        [imgs.append(img.resize(size, Image.Resampling.BILINEAR)) for size in sizes]
         return imgs
 
 

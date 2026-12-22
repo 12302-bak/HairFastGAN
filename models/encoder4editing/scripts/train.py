@@ -31,7 +31,7 @@ def main():
 
 def load_train_checkpoint(opts):
 	train_ckpt_path = opts.resume_training_from_ckpt
-	previous_train_ckpt = torch.load(opts.resume_training_from_ckpt, map_location='cpu')
+	previous_train_ckpt = torch.load(opts.resume_training_from_ckpt, map_location='cpu', weights_only=False)
 	new_opts_dict = vars(opts)
 	opts = previous_train_ckpt['opts']
 	opts['resume_training_from_ckpt'] = train_ckpt_path

@@ -33,7 +33,7 @@ class FaceParsing:
     def parsing_img(img):
         pil_img = Image.fromarray(img)
         with torch.no_grad():
-            image = pil_img.resize((512, 512), Image.BILINEAR)
+            image = pil_img.resize((512, 512), Image.Resampling.BILINEAR)
             img = FaceParsing.to_tensor(image)
             img = torch.unsqueeze(img, 0)
             # img = img.cuda()
@@ -42,7 +42,7 @@ class FaceParsing:
                 FaceParsing.bise_net = BiSeNet(n_classes=n_classes)
                 # FaceParsing.bise_net.cuda()
                 save_pth = 'models/CtrlHair/external_model_params/face_parsing_79999_iter.pth'
-                FaceParsing.bise_net.load_state_dict(torch.load(save_pth))
+                FaceParsing.bise_net.load_state_dict(torch.load(save_pth, map_location='cpu', weights_only=False))
                 FaceParsing.bise_net.eval()
             out = FaceParsing.bise_net(img)[0]
             parsing = out.squeeze(0).cpu().numpy().argmax(0)
@@ -70,18 +70,24 @@ class FaceParsing_tensor:
     ])
 
     @staticmethod
-    def parsing_img(img=None):
+    def parsing_img(img=None, device='cuda'):
+        if device is None or ('cuda' in str(device) and not torch.cuda.is_available()):
+            device = 'cuda' if torch.cuda.is_available() else 'cpu'
         with torch.no_grad():
             if FaceParsing.bise_net is None:
                 n_classes = 19
                 FaceParsing.bise_net = BiSeNet(n_classes=n_classes)
                 save_pth = 'pretrained_models/BiSeNet/face_parsing_79999_iter.pth'
-                FaceParsing.bise_net.load_state_dict(torch.load(save_pth))
+                FaceParsing.bise_net.load_state_dict(
+                    torch.load(save_pth, map_location='cpu', weights_only=False))
                 FaceParsing.bise_net.eval()
-                FaceParsing.bise_net = FaceParsing.bise_net.cuda()
+                FaceParsing.bise_net = FaceParsing.bise_net.to(device)
 
             if img is None:
                 return
+            net_device = next(FaceParsing.bise_net.parameters()).device
+            if isinstance(img, torch.Tensor):
+                img = img.to(net_device)
             out = FaceParsing.bise_net(img)[0]
             parsing = out.squeeze(0).argmax(0)
         return parsing, None

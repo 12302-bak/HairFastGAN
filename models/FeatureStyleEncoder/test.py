@@ -47,8 +47,8 @@ trainer = Trainer(config, opts)
 trainer.initialize(opts.stylegan_model_path, opts.arcface_model_path, opts.parsing_model_path)  
 trainer.to(device)
 
-state_dict = torch.load(opts.pretrained_model_path)#os.path.join(opts.log_path, opts.config + '/checkpoint.pth'))
-trainer.enc.load_state_dict(torch.load(opts.pretrained_model_path))
+state_dict = torch.load(opts.pretrained_model_path, weights_only=False)#os.path.join(opts.log_path, opts.config + '/checkpoint.pth'))
+trainer.enc.load_state_dict(torch.load(opts.pretrained_model_path, weights_only=False))
 trainer.enc.eval()
 
 img_to_tensor = transforms.Compose([

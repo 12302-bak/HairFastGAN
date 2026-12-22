@@ -30,12 +30,13 @@ config = yaml.load(open(f'{current_dir}/configs/' + opts.config + '.yaml', 'r'),
 
 def get_trainer(device):
     # Initialize trainer
+    config['device'] = str(device)
     trainer = Trainer(config, opts)
-    trainer.initialize(opts.stylegan_model_path, opts.arcface_model_path, opts.parsing_model_path)  
+    trainer.initialize(opts.stylegan_model_path, opts.arcface_model_path, opts.parsing_model_path)
     trainer.to(device)
 
-    # state_dict = torch.load(opts.pretrained_model_path)#os.path.join(opts.log_path, opts.config + '/checkpoint.pth'))
-    trainer.enc.load_state_dict(torch.load(opts.pretrained_model_path))
+    trainer.enc.load_state_dict(torch.load(
+        opts.pretrained_model_path, map_location=device, weights_only=False))
     trainer.enc.eval()
-    
+
     return trainer

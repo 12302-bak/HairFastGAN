@@ -12,7 +12,7 @@ def requires_grad(model, flag=True):
 class VGG16_Activations(nn.Module):
     def __init__(self, feature_idx):
         super(VGG16_Activations, self).__init__()
-        vgg16 = models.vgg16(pretrained=True)
+        vgg16 = models.vgg16(weights="DEFAULT")
         features = list(vgg16.features)
         self.features = nn.ModuleList(features).eval()
         self.layer_id_list = feature_idx
@@ -30,7 +30,7 @@ class VGG16_Activations(nn.Module):
 class VGG19_Activations(nn.Module):
     def __init__(self, feature_idx, requires_grad=False):
         super(VGG19_Activations, self).__init__()
-        vgg19 = models.vgg19(pretrained=True)
+        vgg19 = models.vgg19(weights="DEFAULT")
         requires_grad(vgg19, flag=False)
         features = list(vgg19.features)
         self.features = nn.ModuleList(features).eval()

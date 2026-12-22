@@ -52,7 +52,7 @@ class Trainer:
         self.seg.to(self.device)
         self.seg.eval()
 
-        self.seg.load_state_dict(torch.load('pretrained_models/BiSeNet/seg.pth'))
+        self.seg.load_state_dict(torch.load('pretrained_models/BiSeNet/seg.pth', map_location=self.device, weights_only=False))
         toggle_grad(self.seg, False)
         toggle_grad(self.net.generator, False)
 
@@ -65,7 +65,7 @@ class Trainer:
 
     @torch.no_grad()
     def generate_mask(self, I):
-        IM = (self.downsample_512((I + 1) / 2) - seg_mean) / seg_std
+        IM = (self.downsample_512(((I + 1) / 2)) - seg_mean.to(I.device)) / seg_std.to(I.device)
         down_seg, _, _ = self.seg(IM)
         current_mask = torch.argmax(down_seg, dim=1).long().float()
         HM_X = torch.where(current_mask == 10, torch.ones_like(current_mask), torch.zeros_like(current_mask))
@@ -221,12 +221,12 @@ class Blending_dataset(Dataset):
         self.items = []
         with torch.no_grad():
             for (Color_S, Align_S, Align_F, Color_I, Face_I) in tqdm(tmp_dataloader):
-                HM_3D, HM_3E = net_trainer.generate_mask(Color_I.to('cuda'))
+                HM_3D, HM_3E = net_trainer.generate_mask(Color_I.to(net_trainer.device))
 
-                HM_1D, _ = net_trainer.generate_mask(Face_I.to('cuda'))
-                I_X, _ = net_trainer.net.generator([Align_S.to('cuda')], input_is_latent=True, return_latents=False,
+                HM_1D, _ = net_trainer.generate_mask(Face_I.to(net_trainer.device))
+                I_X, _ = net_trainer.net.generator([Align_S.to(net_trainer.device)], input_is_latent=True, return_latents=False,
                                                    start_layer=4,
-                                                   end_layer=8, layer_in=Align_F.to('cuda'))
+                                                   end_layer=8, layer_in=Align_F.to(net_trainer.device))
                 HM_XD, HM_XE = net_trainer.generate_mask(I_X)
 
                 target_mask = ((1 - HM_1D) * (1 - HM_3D) * (1 - HM_XD)).cpu()
@@ -237,8 +237,8 @@ class Blending_dataset(Dataset):
                                                     (Color_S,
                                                      Align_S,
                                                      Align_F,
-                                                     downsample_256(Color_I.to('cuda')).cpu(),
-                                                     downsample_256(Face_I.to('cuda')).cpu(),
+                                                     downsample_256(Color_I.to(net_trainer.device)).cpu(),
+                                                     downsample_256(Face_I.to(net_trainer.device)).cpu(),
                                                      target_mask, HM_3E, HM_XE)))
                                           ) if item[-2].any() and item[-1].any()]
                 )

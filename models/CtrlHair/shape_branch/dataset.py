@@ -29,11 +29,11 @@ class Dataset(DataFilter):
 
         img_size = 256
         self.__setattr__('mask_transform_%d' % img_size,
-                         tform.Compose([tform.Resize(img_size, interpolation=Image.NEAREST),
+                         tform.Compose([tform.Resize(img_size, interpolation=tform.InterpolationMode.NEAREST),
                                         tform.ToTensor(),
                                         tform.Lambda(lambda x: 255 * x)]))
         self.__setattr__('mask_transform_mirror_%d' % img_size,
-                         tform.Compose([tform.Resize(img_size, interpolation=Image.NEAREST),
+                         tform.Compose([tform.Resize(img_size, interpolation=tform.InterpolationMode.NEAREST),
                                         tform.Lambda(lambda x: tform.functional.hflip(x)),
                                         tform.ToTensor(),
                                         tform.Lambda(lambda x: 255 * x)]))

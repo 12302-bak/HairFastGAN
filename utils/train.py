@@ -102,7 +102,7 @@ def load_images_to_torch(paths, imgs=None, use_tqdm=True):
         for img_name in pbar:
             if '.jpg' in img_name or '.png' in img_name:
                 img_path = os.path.join(path, img_name)
-                img = Image.open(img_path).resize((299, 299), resample=Image.LANCZOS)
+                img = Image.open(img_path).resize((299, 299), resample=Image.Resampling.LANCZOS)
                 tensor.append(transform(img))
     try:
         return torch.stack(tensor)
@@ -122,12 +122,14 @@ def parallel_load_images(paths, imgs):
     return torch.cat(list_torch_images)
 
 
-def get_fid_calc(instance='fid.pkl', dataset_path='', device=torch.device('cuda')):
+def get_fid_calc(instance='fid.pkl', dataset_path='', device=None):
+    if device is None:
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     if os.path.isfile(instance):
         with open(instance, 'rb') as f:
             fid = pickle.load(f)
     else:
-        fid = FrechetInceptionDistance(feature=ClipModel(), reset_real_features=False, normalize=True)
+        fid = FrechetInceptionDistance(feature=ClipModel(device=device), reset_real_features=False, normalize=True)
         fid.to(device).eval()
 
         imgs_file = []

@@ -1,6 +1,12 @@
 import argparse
 
-import clip
+try:
+    import clip
+except ImportError as _clip_error:
+    raise ImportError(
+        "Missing dependency 'clip'. Run `python kaggle_setup.py` or "
+        "`pip install git+https://github.com/openai/CLIP.git`."
+    ) from _clip_error
 import torch
 import torch.nn as nn
 from torch.nn import Linear, LayerNorm, LeakyReLU, Sequential
@@ -72,10 +78,12 @@ class RotateModel(nn.Module):
 
 
 class ClipBlendingModel(nn.Module):
-    def __init__(self, clip_model="ViT-B/32"):
+    def __init__(self, clip_model="ViT-B/32", device=None):
         super().__init__()
         self.pixelnorm = PixelNorm()
-        self.clip_model, _ = clip.load(clip_model, device="cuda")
+        if device is None:
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.clip_model, _ = clip.load(clip_model, device=str(device))
         self.transform = T.Compose(
             [T.Normalize((0.48145466, 0.4578275, 0.40821073), (0.26862954, 0.26130258, 0.27577711))])
         self.face_pool = torch.nn.AdaptiveAvgPool2d((224, 224))
@@ -104,12 +112,15 @@ class ClipBlendingModel(nn.Module):
 
 
 class PostProcessModel(nn.Module):
-    def __init__(self):
+    def __init__(self, device=None):
         super().__init__()
+        if device is None:
+            device = "cuda" if torch.cuda.is_available() else "cpu"
         self.encoder_face = FeatureEncoderMult(fs_layers=[9], opts=argparse.Namespace(
             **{'arcface_model_path': "pretrained_models/ArcFace/backbone_ir50.pth"}))
 
-        self.latent_avg = torch.load('pretrained_models/PostProcess/latent_avg.pt', map_location=torch.device('cuda'))
+        self.latent_avg = torch.load(
+            'pretrained_models/PostProcess/latent_avg.pt', map_location=device, weights_only=False)
         self.to_feature = FeatureiResnet([[1024, 2], [768, 2], [512, 2]])
 
         self.to_latent_1 = nn.ModuleList([ModulationModule(18, i == 4) for i in range(5)])
@@ -138,9 +149,10 @@ class PostProcessModel(nn.Module):
 
 
 class ClipModel(nn.Module):
-    def __init__(self):
+    def __init__(self, device=None):
         super().__init__()
-        self.clip_model, _ = clip.load("ViT-B/32", device="cuda")
+        self.device = torch.device(device if device is not None else ("cuda" if torch.cuda.is_available() else "cpu"))
+        self.clip_model, _ = clip.load("ViT-B/32", device=str(self.device))
         self.transform = T.Compose(
             [T.Normalize((0.48145466, 0.4578275, 0.40821073), (0.26862954, 0.26130258, 0.27577711))]
         )
@@ -150,8 +162,9 @@ class ClipModel(nn.Module):
             param.requires_grad = False
 
     def forward(self, image_tensor):
-        if not image_tensor.is_cuda:
-            image_tensor = image_tensor.to("cuda")
+        device = next(self.clip_model.parameters()).device
+        if image_tensor.device != device:
+            image_tensor = image_tensor.to(device)
         if image_tensor.dtype == torch.uint8:
             image_tensor = image_tensor / 255
 

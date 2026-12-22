@@ -22,12 +22,14 @@ def name_path(pair):
 
 
 @torch.inference_mode()
-def compute_fid_datasets(datasets, target='celeba', device=torch.device('cuda'), CLIP=False, seed=3407):
+def compute_fid_datasets(datasets, target='celeba', device=None, CLIP=False, seed=3407):
+    if device is None:
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     set_seed(seed)
     result = {}
 
     if CLIP:
-        fid = FrechetInceptionDistance(feature=ClipModel(), reset_real_features=False, normalize=False)
+        fid = FrechetInceptionDistance(feature=ClipModel(device=device), reset_real_features=False, normalize=False)
     else:
         fid = FrechetInceptionDistance(reset_real_features=False, normalize=False)
     fid.to(device).eval()

@@ -22,10 +22,12 @@ class Pix2PixModel(torch.nn.Module):
     def __init__(self, opt):
         super().__init__()
         self.opt = opt
-        self.FloatTensor = torch.cuda.FloatTensor if self.use_gpu() \
-            else torch.FloatTensor
-        self.ByteTensor = torch.cuda.ByteTensor if self.use_gpu() \
-            else torch.ByteTensor
+        self.device = (torch.device(f'cuda:{self.opt.gpu_ids[0]}') if self.use_gpu()
+                       else torch.device('cpu'))
+        self.FloatTensor = lambda *shape: torch.zeros(
+            *shape, dtype=torch.float32, device=self.device)
+        self.ByteTensor = lambda *shape: torch.zeros(
+            *shape, dtype=torch.uint8, device=self.device)
 
         self.netG, self.netD, self.netE = self.initialize_networks(opt)
 
@@ -122,22 +124,23 @@ class Pix2PixModel(torch.nn.Module):
     # |data|: dictionary of the input data
 
     def preprocess_input(self, data):
-        # move to GPU and change data types
-        data['label'] = data['label'].long()
-        if self.use_gpu():
-            for param in ['label', 'instance', 'image']:
-                if param in data and data[param] is not None:
-                    data[param] = data[param].cuda(non_blocking=True)
-            if 'obj_dic' in data:
-                for idx in range(19):
-                    if data['obj_dic'][str(idx)]['ACE'].device.type == 'cpu':
-                        data['obj_dic'][str(idx)]['ACE'] = data['obj_dic'][str(idx)]['ACE'].cuda(non_blocking=True)
+        # move to the network device and change data types
+        device = next(self.netG.parameters()).device
+        data['label'] = data['label'].long().to(device)
+        for param in ['instance', 'image']:
+            if param in data and isinstance(data[param], torch.Tensor):
+                data[param] = data[param].to(device)
+        if 'obj_dic' in data:
+            for idx in range(19):
+                ace = data['obj_dic'][str(idx)]['ACE']
+                if ace.device != device:
+                    data['obj_dic'][str(idx)]['ACE'] = ace.to(device)
         # create one-hot label map
         label_map = data['label']
         bs, _, h, w = label_map.size()
         nc = self.opt.label_nc + 1 if self.opt.contain_dontcare_label \
             else self.opt.label_nc
-        input_label = self.FloatTensor(bs, nc, h, w).zero_()
+        input_label = torch.zeros((bs, nc, h, w), dtype=torch.float32, device=device)
         input_semantics = input_label.scatter_(1, label_map, 1.0)
 
         # concatenate instance map if it exists
@@ -271,7 +274,7 @@ class Pix2PixModel(torch.nn.Module):
         return len(self.opt.gpu_ids) > 0
 
 
-def load_average_feature():
+def load_average_feature(device='cpu'):
     ############### load average features
     # average_style_code_folder = 'styles_test/mean_style_code/mean/'
     average_style_code_folder = 'models/sean_codes/styles_test/mean_style_code/median/'
@@ -286,7 +289,7 @@ def load_average_feature():
 
         for style_code_path in average_category_list:
             input_style_dic[str(i)][style_code_path] = torch.from_numpy(
-                np.load(os.path.join(average_style_code_folder, str(i), style_code_path + '.npy'))).cuda()
+                np.load(os.path.join(average_style_code_folder, str(i), style_code_path + '.npy'))).to(device)
     return input_style_dic
 
 
@@ -307,7 +310,8 @@ def encode_sean(sean_model, images, labels):
 
 
 def decode_sean(sean_model, image_code, target_mask):
-    obj_dic = load_average_feature()
+    device = next(sean_model.netG.parameters()).device
+    obj_dic = load_average_feature(device)
 
     for idx in range(19):
         cur_code = image_code[0, idx]

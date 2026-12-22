@@ -8,7 +8,7 @@ def mask_label_to_one_hot(img):
     img[img == 255] = 19
     bs, _, h, w = img.size()
     nc = 19
-    input_label = torch.FloatTensor(bs, nc + 1, h, w).zero_().to(img.device)
+    input_label = torch.zeros((bs, nc + 1, h, w), dtype=torch.float32, device=img.device)
     input_semantics = input_label.scatter_(1, img.long(), 1.0)
     input_semantics = input_semantics[:, :-1, :, :]
     return input_semantics

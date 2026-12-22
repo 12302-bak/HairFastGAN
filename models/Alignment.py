@@ -1,3 +1,5 @@
+import copy
+
 import torch
 import torch.nn.functional as F
 import torchvision.transforms as T
@@ -26,15 +28,21 @@ class Alignment(nn.Module):
         else:
             self.net = net
 
-        self.sean_model = Pix2PixModel(SEAN_OPT)
-        self.sean_model.eval()
+        sean_opt = copy.copy(SEAN_OPT)
+        device = torch.device(self.opts.device)
+        if device.type != 'cuda':
+            sean_opt.gpu_ids = []
+        self.sean_model = Pix2PixModel(sean_opt)
+        self.sean_model.to(device).eval()
 
         solver_mask = SolverMask(cfg_mask, device=self.opts.device, local_rank=-1, training=False)
         self.mask_generator = solver_mask.gen
-        self.mask_generator.load_state_dict(torch.load('pretrained_models/ShapeAdaptor/mask_generator.pth'))
+        self.mask_generator.load_state_dict(torch.load(
+            'pretrained_models/ShapeAdaptor/mask_generator.pth', map_location=device, weights_only=False))
 
         self.rotate_model = RotateModel()
-        self.rotate_model.load_state_dict(torch.load(self.opts.rotate_checkpoint)['model_state_dict'])
+        self.rotate_model.load_state_dict(
+            torch.load(self.opts.rotate_checkpoint, map_location=device, weights_only=False)['model_state_dict'])
         self.rotate_model.to(self.opts.device).eval()
 
         self.dilate_erosion = DilateErosion(dilate_erosion=self.opts.smooth, device=self.opts.device)

@@ -7,7 +7,8 @@ import torch
 
 
 def get_time():
-    torch.cuda.current_stream().synchronize()
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
     return time.time()
 
 

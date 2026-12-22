@@ -32,7 +32,7 @@ opts = parser.parse_args()
 
 
 StyleGAN = Generator(1024, 512, 8)
-state_dict = torch.load(opts.stylegan_model_path, map_location='cpu')
+state_dict = torch.load(opts.stylegan_model_path, map_location='cpu', weights_only=False)
 StyleGAN.load_state_dict(get_keys(state_dict, 'decoder'), strict=True)
 StyleGAN.to(device)
 

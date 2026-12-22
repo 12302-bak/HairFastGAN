@@ -10,12 +10,12 @@ normalize = T.Normalize([0.5, 0.5, 0.5], [0.5, 0.5, 0.5])
 
 @dataclass
 class DefaultPaths:
-    psp_path: str = "pretrained_models/psp_ffhq_encode.pt"
+    psp_path: str = "pretrained_models/FeatureStyleEncoder/psp_ffhq_encode.pt"
     ir_se50_path: str = "pretrained_models/ArcFace/ir_se50.pth"
-    stylegan_weights: str = "pretrained_models/stylegan2-ffhq-config-f.pt"
+    stylegan_weights: str = "pretrained_models/StyleGAN/ffhq.pt"
     stylegan_car_weights: str = "pretrained_models/stylegan2-car-config-f-new.pkl"
     stylegan_weights_pkl: str = (
-        "pretrained_models/stylegan2-ffhq-config-f.pkl"
+        "pretrained_models/StyleGAN/ffhq.pkl"
     )
     arcface_model_path: str = "pretrained_models/ArcFace/backbone_ir50.pth"
     moco: str = "pretrained_models/moco_v2_800ep_pretrain.pt"
@@ -271,7 +271,7 @@ class IDLoss(nn.Module):
         self.facenet = Backbone(
             input_size=112, num_layers=50, drop_ratio=0.6, mode="ir_se"
         )
-        self.facenet.load_state_dict(torch.load(DefaultPaths.ir_se50_path))
+        self.facenet.load_state_dict(torch.load(DefaultPaths.ir_se50_path, map_location='cpu', weights_only=False))
         self.face_pool = torch.nn.AdaptiveAvgPool2d((112, 112))
         self.facenet.eval()
 
@@ -328,19 +328,23 @@ class AdvLoss:
 from models.face_parsing.model import BiSeNet, seg_mean, seg_std
     
 class DiceLoss(nn.Module):
-    def __init__(self, gamma=2):
+    def __init__(self, gamma=2, device=None):
         super().__init__()
+        if device is None:
+            device = 'cuda' if torch.cuda.is_available() else 'cpu'
         self.gamma = gamma
+        self.device = device
         self.seg = BiSeNet(n_classes=16)
-        self.seg.to('cuda')
-        self.seg.load_state_dict(torch.load('pretrained_models/BiSeNet/seg.pth'))
+        self.seg.to(device)
+        self.seg.load_state_dict(torch.load(
+            'pretrained_models/BiSeNet/seg.pth', map_location=device, weights_only=False))
         for param in self.seg.parameters():
             param.requires_grad = False
         self.seg.eval()
         self.downsample_512 = BicubicDownSample(factor=2)
     
     def calc_landmark(self, x):
-        IM = (self.downsample_512(x) - seg_mean) / seg_std
+        IM = (self.downsample_512(x) - seg_mean.to(x.device)) / seg_std.to(x.device)
         out, _, _ = self.seg(IM)
         return out
 
@@ -432,7 +436,7 @@ class SqueezeNet(BaseNet):
     def __init__(self):
         super(SqueezeNet, self).__init__()
 
-        self.layers = models.squeezenet1_1(True).features
+        self.layers = models.squeezenet1_1(weights="DEFAULT").features
         self.target_layers = [2, 5, 8, 10, 11, 12, 13]
         self.n_channels_list = [64, 128, 256, 384, 384, 512, 512]
 
@@ -443,7 +447,7 @@ class AlexNet(BaseNet):
     def __init__(self):
         super(AlexNet, self).__init__()
 
-        self.layers = models.alexnet(True).features
+        self.layers = models.alexnet(weights="DEFAULT").features
         self.target_layers = [2, 5, 8, 10, 12]
         self.n_channels_list = [64, 192, 384, 256, 256]
 
@@ -454,7 +458,7 @@ class VGG16(BaseNet):
     def __init__(self):
         super(VGG16, self).__init__()
 
-        self.layers = models.vgg16(True).features
+        self.layers = models.vgg16(weights="DEFAULT").features
         self.target_layers = [4, 9, 16, 23, 30]
         self.n_channels_list = [64, 128, 256, 512, 512]
 
@@ -511,10 +515,11 @@ class LPIPS(nn.Module):
         super(LPIPS, self).__init__()
 
         # pretrained network
-        self.net = get_network(net_type).to("cuda")
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.net = get_network(net_type).to(device)
 
         # linear layers
-        self.lin = LinLayers(self.net.n_channels_list).to("cuda")
+        self.lin = LinLayers(self.net.n_channels_list).to(device)
         self.lin.load_state_dict(get_state_dict(net_type, version))
 
     def forward(self, x: torch.Tensor, y: torch.Tensor):
@@ -574,12 +579,14 @@ class R1Loss:
 
 
 class DilatedMask:
-    def __init__(self, kernel_size=5):
+    def __init__(self, kernel_size=5, device=None):
+        if device is None:
+            device = 'cuda' if torch.cuda.is_available() else 'cpu'
         self.kernel_size = kernel_size
         
         cords_x = torch.arange(0, kernel_size).view(1, -1).expand(kernel_size, -1) - kernel_size // 2
         cords_y = cords_x.clone().permute(1, 0)
-        self.kernel = torch.as_tensor((cords_x ** 2 + cords_y ** 2) <= (kernel_size // 2) ** 2, dtype=torch.float).view(1, 1, kernel_size, kernel_size).cuda()
+        self.kernel = torch.as_tensor((cords_x ** 2 + cords_y ** 2) <= (kernel_size // 2) ** 2, dtype=torch.float).view(1, 1, kernel_size, kernel_size).to(device)
         self.kernel /= self.kernel.sum()
     
     def __call__(self, mask):
@@ -588,7 +595,9 @@ class DilatedMask:
 
 
 class LossBuilder:
-    def __init__(self, losses_dict, device='cuda'):
+    def __init__(self, losses_dict, device=None):
+        if device is None:
+            device = 'cuda' if torch.cuda.is_available() else 'cpu'
         self.losses_dict = losses_dict
         self.device = device
         
@@ -636,8 +645,8 @@ class LossBuilder:
 class LossBuilderMulti(LossBuilder):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.DiceLoss = DiceLoss().to(kwargs.get('device', 'cuda')).eval()
-        self.dilated = DilatedMask(25)
+        self.DiceLoss = DiceLoss(device=self.device).to(self.device).eval()
+        self.dilated = DilatedMask(25, device=self.device)
         
     def __call__(self, source, target, target_mask, HT_E, gen_w, F_w, gen_F, F_gen, **kwargs):
         losses = {}

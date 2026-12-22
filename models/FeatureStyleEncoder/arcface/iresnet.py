@@ -1,3 +1,4 @@
+import contextlib
 import torch
 from torch import nn
 
@@ -139,7 +140,8 @@ class IResNet(nn.Module):
 
     def forward(self, x, return_features=False):
         out = []
-        with torch.cuda.amp.autocast(self.fp16):
+        ctx = torch.amp.autocast('cuda', dtype=torch.float16) if self.fp16 else contextlib.nullcontext()
+        with ctx:
             x = self.conv1(x)
             x = self.bn1(x)
             x = self.prelu(x)

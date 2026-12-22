@@ -31,7 +31,7 @@ def load_checkpoint(ckpt_dir_or_file, map_location=None, load_best=False):
                 ckpt_path = os.path.join(ckpt_dir_or_file, f.readline()[:-1])  # -1去掉换行符
     else:
         ckpt_path = ckpt_dir_or_file
-    ckpt = torch.load(ckpt_path, map_location=map_location)
+    ckpt = torch.load(ckpt_path, map_location=map_location, weights_only=False)
     print(' [*] Loading checkpoint succeeds! Copy variables from % s!' % ckpt_path)
     return ckpt
 
@@ -77,7 +77,7 @@ def get_img_from_file(file_name, target_device, transform=False):
             tform.ToPILImage(),
             tform.CenterCrop(170),  # origin # elegant crop
             # tform.CenterCrop(178),
-            tform.Resize(256, Image.BICUBIC),  # elegant crop
+            tform.Resize(256, interpolation=tform.InterpolationMode.BICUBIC),  # elegant crop
             # back to tensor
             tform.ToTensor(),
         ])

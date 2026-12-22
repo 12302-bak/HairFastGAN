@@ -23,7 +23,7 @@ class MocoLoss(nn.Module):
         for name, param in model.named_parameters():
             if name not in ['fc.weight', 'fc.bias']:
                 param.requires_grad = False
-        checkpoint = torch.load(model_paths['moco'], map_location="cpu")
+        checkpoint = torch.load(model_paths['moco'], map_location="cpu", weights_only=False)
         state_dict = checkpoint['state_dict']
         # rename moco pre-trained keys
         for k in list(state_dict.keys()):

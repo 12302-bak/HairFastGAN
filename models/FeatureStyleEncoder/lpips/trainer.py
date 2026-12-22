@@ -184,7 +184,7 @@ class Trainer():
         save_filename = '%s_net_%s.pth' % (epoch_label, network_label)
         save_path = os.path.join(self.save_dir, save_filename)
         print('Loading network from %s'%save_path)
-        network.load_state_dict(torch.load(save_path))
+        network.load_state_dict(torch.load(save_path, weights_only=False))
 
     def update_learning_rate(self,nepoch_decay):
         lrd = self.lr / nepoch_decay

@@ -1,3 +1,4 @@
+import contextlib
 import os
 
 import numpy as np
@@ -10,7 +11,7 @@ from models.stylegan2.model import Generator
 from utils.drive import download_weight
 
 transform_to_256 = transforms.Compose([
-    transforms.Resize((256, 256)),
+    transforms.Resize((256, 256), antialias=False),
 ])
 
 __all__ = ['Net', 'iresnet18', 'iresnet34', 'iresnet50', 'iresnet100', 'iresnet200', 'FeatureEncoderMult',
@@ -26,7 +27,7 @@ class Net(nn.Module):
         self.cal_layer_num()
         self.load_weights()
         self.load_PCA_model()
-        FaceParsing_tensor.parsing_img()
+        FaceParsing_tensor.parsing_img(device=self.opts.device)
 
     def load_weights(self):
         if not os.path.exists(self.opts.ckpt):
@@ -34,8 +35,8 @@ class Net(nn.Module):
             download_weight(self.opts.ckpt)
 
         print('Loading StyleGAN2 from checkpoint: {}'.format(self.opts.ckpt))
-        checkpoint = torch.load(self.opts.ckpt)
         device = self.opts.device
+        checkpoint = torch.load(self.opts.ckpt, map_location=device, weights_only=False)
         self.generator.load_state_dict(checkpoint['g_ema'])
         self.latent_avg = checkpoint['latent_avg']
         self.generator.to(device)
@@ -275,7 +276,8 @@ class IResNet(nn.Module):
 
     def forward(self, x, return_features=False):
         out = []
-        with torch.cuda.amp.autocast(self.fp16):
+        ctx = torch.amp.autocast('cuda', dtype=torch.float16) if self.fp16 else contextlib.nullcontext()
+        with ctx:
             x = self.conv1(x)
             x = self.bn1(x)
             x = self.prelu(x)
@@ -338,7 +340,7 @@ class FeatureEncoder(nn.Module):
         super(FeatureEncoder, self).__init__()
 
         resnet50 = iresnet50()
-        resnet50.load_state_dict(torch.load(opts.arcface_model_path))
+        resnet50.load_state_dict(torch.load(opts.arcface_model_path, map_location='cpu', weights_only=False))
 
         # input conv layer
         if video_input:

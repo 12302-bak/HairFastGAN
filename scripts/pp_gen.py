@@ -66,7 +66,7 @@ def load_dataset_images(imgs, dataset_path):
     data = []
     total = 0
     for batch in tqdm(tensors_dataloader):
-        source, target = [elem.to('cuda') for elem in batch]
+        source, target = [elem.to(net_trainer.device) for elem in batch]
 
         HS_D, _ = net_trainer.generate_mask(source)
         HT_D, HT_E = net_trainer.generate_mask(target)

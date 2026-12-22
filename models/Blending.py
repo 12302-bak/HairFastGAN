@@ -21,13 +21,17 @@ class Blending(nn.Module):
         else:
             self.net = net
 
-        blending_checkpoint = torch.load(self.opts.blending_checkpoint)
-        self.blending_encoder = ClipBlendingModel(blending_checkpoint.get('clip', "ViT-B/32"))
+        device = torch.device(self.opts.device)
+        blending_checkpoint = torch.load(
+            self.opts.blending_checkpoint, map_location=device, weights_only=False)
+        self.blending_encoder = ClipBlendingModel(
+            blending_checkpoint.get('clip', "ViT-B/32"), device=device)
         self.blending_encoder.load_state_dict(blending_checkpoint['model_state_dict'], strict=False)
         self.blending_encoder.to(self.opts.device).eval()
 
-        self.post_process = PostProcessModel().to(self.opts.device).eval()
-        self.post_process.load_state_dict(torch.load(self.opts.pp_checkpoint)['model_state_dict'])
+        self.post_process = PostProcessModel(device=device).to(self.opts.device).eval()
+        self.post_process.load_state_dict(torch.load(
+            self.opts.pp_checkpoint, map_location=device, weights_only=False)['model_state_dict'])
 
         self.dilate_erosion = DilateErosion(dilate_erosion=self.opts.smooth, device=self.opts.device)
         self.downsample_256 = BicubicDownSample(factor=4)
@@ -53,18 +57,22 @@ class Blending(nn.Module):
         target_mask = (1 - HM_1D) * (1 - HM_3D) * (1 - HM_XD)
 
         # Blending
+        print('[Blending] CLIP color blending...', flush=True)
         if I_1 is not I_3 or I_1 is not I_2:
             S_blend_6_18 = self.blending_encoder(latent_S_1[:, 6:], latent_S_3[:, 6:], I_1 * target_mask, I_3 * HM_3E)
             S_blend = torch.cat((latent_S_1[:, :6], S_blend_6_18), dim=1)
         else:
             S_blend = latent_S_1
 
+        print('[Blending] Generating blended image...', flush=True)
         I_blend, _ = self.net.generator([S_blend], input_is_latent=True, return_latents=False, start_layer=4,
                                         end_layer=8, layer_in=latent_F_align)
         I_blend_256 = self.downsample_256(I_blend)
 
         # Post Process
+        print('[Blending] Running post-process...', flush=True)
         S_final, F_final = self.post_process(I_1, I_blend_256)
+        print('[Blending] Generating final image...', flush=True)
         I_final, _ = self.net.generator([S_final], input_is_latent=True, return_latents=False,
                                          start_layer=5, end_layer=8, layer_in=F_final)
 

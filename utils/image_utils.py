@@ -25,7 +25,9 @@ def equal_replacer(images: list[torch.Tensor]) -> list[torch.Tensor]:
 
 
 class DilateErosion:
-    def __init__(self, dilate_erosion=5, device='cuda'):
+    def __init__(self, dilate_erosion=5, device=None):
+        if device is None:
+            device = 'cuda' if torch.cuda.is_available() else 'cpu'
         self.dilate_erosion = dilate_erosion
         self.weight = torch.Tensor([
             [False, True, False],
@@ -34,7 +36,7 @@ class DilateErosion:
         ]).float()[None, None, ...].to(device)
 
     def hair_from_mask(self, mask):
-        mask = torch.where(mask == 13, torch.ones_like(mask), torch.zeros_like(mask))
+        mask = torch.where(mask == 13, torch.ones_like(mask), torch.zeros_like(mask)).float()
         mask = F.interpolate(mask, size=(256, 256), mode='nearest')
         dilate, erosion = self.mask(mask)
         return dilate, erosion
@@ -64,8 +66,8 @@ def poisson_image_blending(final_image, face_image, dilate_erosion=30, maxn=115)
     elif not isinstance(face_image, torch.Tensor):
         face_image = transform(face_image)
 
-    final_mask = get_segmentation(final_image.cuda().unsqueeze(0), resize=False)
-    face_mask = get_segmentation(face_image.cuda().unsqueeze(0), resize=False)
+    final_mask = get_segmentation(final_image.unsqueeze(0), resize=False)
+    face_mask = get_segmentation(face_image.unsqueeze(0), resize=False)
 
     hair_target = torch.where(final_mask == 13, torch.ones_like(final_mask),
                               torch.zeros_like(final_mask))

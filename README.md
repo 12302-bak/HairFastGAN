@@ -25,14 +25,14 @@ The proposed HairFast framework allows to edit a hairstyle on an arbitrary photo
 You need following hardware and python version to run our method.
 - Linux
 - NVIDIA GPU + CUDA CuDNN
-- Python 3.10
-- PyTorch 1.13.1+
+- Python 3.10+ (current Kaggle Python runtimes work; tested with PyTorch 2.x)
+- PyTorch 2.x
 
 ## Installation
 
 * Clone this repo:
 ```bash
-git clone https://github.com/AIRI-Institute/HairFastGAN
+git clone https://github.com/12302-bak/HairFastGAN.git
 cd HairFastGAN
 ```
 
@@ -49,13 +49,55 @@ rm -rf HairFastGAN
 
 **Option 1 [recommended]**, install [Poetry](https://python-poetry.org/docs/) and then:
 ```bash
-poetry install
+poetry lock && poetry install
 ```
+(The old 2023 lockfile was removed because it pinned PyTorch 1.13/CUDA 11.7; Poetry will
+generate a fresh lockfile from the modern constraints in `pyproject.toml`.)
 
 **Option 2**, just install the dependencies in your environment:
 ```bash
 pip install -r requirements.txt
 ```
+
+For a one-command local/Kaggle preparation (installs only missing inference packages and downloads the pretrained models):
+```bash
+python kaggle_setup.py --inference-only
+```
+On a machine without CUDA (for example an Intel Mac) pass `--device=cpu` to `main.py`.
+
+## Running on Kaggle
+
+The quickest route is to import `HairFast_Kaggle.ipynb` into Kaggle, select a GPU runtime (T4/P100) with **Internet** enabled, and run all cells. The notebook embeds a snapshot of the repository, installs missing packages, downloads the inference weights and runs the demo.
+
+For a manual setup:
+
+1. Create a Kaggle Notebook with a GPU accelerator (T4 or P100) and **Internet** enabled.
+2. Clone this repository into `/kaggle/working` (or upload it) and enter its folder:
+   ```bash
+   %cd /kaggle/working
+   !git clone https://github.com/12302-bak/HairFastGAN.git HairFastGAN
+   %cd HairFastGAN
+   ```
+3. Prepare dependencies and download all pretrained models (~7.8 GB) from Hugging Face:
+   ```bash
+   !python kaggle_setup.py
+   ```
+   `kaggle_setup.py` only installs packages that are missing, so it keeps Kaggle's preinstalled
+   CUDA PyTorch/NumPy. Use `--inference-only` to skip training-only checkpoints (~1.2 GB less).
+4. Run inference:
+   ```bash
+   !python main.py --face_path=6.png --shape_path=7.png --color_path=8.png \
+       --input_dir=input --result_path=output/result.png
+   ```
+   Or call the Python API in a cell:
+   ```python
+   from hair_swap import HairFast, get_parser
+   args = get_parser().parse_args([])  # add --device=cpu to run without a GPU (slow)
+   hair_fast = HairFast(args)
+   result = hair_fast("input/6.png", "input/7.png", "input/8.png")
+   ```
+   See `kaggle_setup.py` for the exact list of files it expects under `pretrained_models/`.
+   `pretrained_models/` is gitignored, so it is not included in the repository.
 
 ## Inference
 You can use `main.py` to run the method, either for a single run or for a batch of experiments.

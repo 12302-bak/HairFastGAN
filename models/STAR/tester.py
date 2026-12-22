@@ -20,9 +20,9 @@ def test(args):
     model_path = os.path.join(config.model_dir,
                               "train.pkl") if args.pretrained_weight is None else args.pretrained_weight
     if args.device_ids == [-1]:
-        checkpoint = torch.load(model_path, map_location="cpu")
+        checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
     else:
-        checkpoint = torch.load(model_path)
+        checkpoint = torch.load(model_path, weights_only=False)
 
     net.load_state_dict(checkpoint["net"])
 

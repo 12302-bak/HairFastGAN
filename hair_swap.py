@@ -1,4 +1,5 @@
 import argparse
+import time
 import typing as tp
 from collections import defaultdict
 from functools import wraps
@@ -45,19 +46,31 @@ class HairFast:
             images_to_name[image].append(name)
 
         # Embedding stage
+        stage_start = time.perf_counter()
+        print('[HairFast] Embedding images...', flush=True)
         name_to_embed = self.embed.embedding_images(images_to_name, **kwargs)
+        print(f'[HairFast] Embedding done in {time.perf_counter() - stage_start:.2f}s', flush=True)
 
         # Alignment stage
+        stage_start = time.perf_counter()
+        print('[HairFast] Shape alignment (Rotate + ShapeAdaptor + SEAN)...', flush=True)
         align_shape = self.align.align_images('face', 'shape', name_to_embed, **kwargs)
+        print(f'[HairFast] Shape alignment done in {time.perf_counter() - stage_start:.2f}s', flush=True)
 
         # Shape Module stage for blending
         if shape is not color:
+            stage_start = time.perf_counter()
+            print('[HairFast] Color shape module...', flush=True)
             align_color = self.align.shape_module('face', 'color', name_to_embed, **kwargs)
+            print(f'[HairFast] Color shape module done in {time.perf_counter() - stage_start:.2f}s', flush=True)
         else:
             align_color = align_shape
 
         # Blending and Post Process stage
+        stage_start = time.perf_counter()
+        print('[HairFast] Blending and post-process...', flush=True)
         final_image = self.blend.blend_images(align_shape, align_color, name_to_embed, **kwargs)
+        print(f'[HairFast] Blending and post-process done in {time.perf_counter() - stage_start:.2f}s', flush=True)
         return final_image
 
     def swap(self, face_img: TImage | TPath, shape_img: TImage | TPath, color_img: TImage | TPath,
