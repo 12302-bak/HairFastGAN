@@ -4,7 +4,7 @@ from torch import nn
 from models.Encoders import ClipBlendingModel, PostProcessModel
 from models.Net import Net
 from utils.bicubic import BicubicDownSample
-from utils.image_utils import DilateErosion
+from utils.image_utils import DilateErosion, tensor_cache_key
 from utils.save_utils import save_gen_image, save_latents
 
 
@@ -35,6 +35,7 @@ class Blending(nn.Module):
 
         self.dilate_erosion = DilateErosion(dilate_erosion=self.opts.smooth, device=self.opts.device)
         self.downsample_256 = BicubicDownSample(factor=4)
+        self._clip_cache = {}
 
     @torch.inference_mode()
     def blend_images(self, align_shape, align_color, name_to_embed, **kwargs):
@@ -59,7 +60,19 @@ class Blending(nn.Module):
         # Blending
         print('[Blending] CLIP color blending...', flush=True)
         if I_1 is not I_3 or I_1 is not I_2:
-            S_blend_6_18 = self.blending_encoder(latent_S_1[:, 6:], latent_S_3[:, 6:], I_1 * target_mask, I_3 * HM_3E)
+            target_face = I_1 * target_mask
+            hair_color = I_3 * HM_3E
+            cache_key = (
+                tensor_cache_key(latent_S_1), tensor_cache_key(latent_S_3),
+                tensor_cache_key(target_face), tensor_cache_key(hair_color),
+            )
+            if cache_key in self._clip_cache:
+                print('[Blending] CLIP color blending cached', flush=True)
+                S_blend_6_18 = self._clip_cache[cache_key]
+            else:
+                S_blend_6_18 = self.blending_encoder(
+                    latent_S_1[:, 6:], latent_S_3[:, 6:], target_face, hair_color)
+                self._clip_cache[cache_key] = S_blend_6_18
             S_blend = torch.cat((latent_S_1[:, :6], S_blend_6_18), dim=1)
         else:
             S_blend = latent_S_1

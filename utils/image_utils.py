@@ -12,6 +12,17 @@ from torchvision.utils import save_image
 from models.Net import get_segmentation
 
 
+def tensor_cache_key(tensor: torch.Tensor) -> str:
+    import hashlib
+
+    arr = tensor.detach().cpu().contiguous()
+    digest = hashlib.blake2b(digest_size=16)
+    digest.update(str(arr.dtype).encode())
+    digest.update(str(tuple(arr.shape)).encode())
+    digest.update(arr.numpy().tobytes())
+    return digest.hexdigest()
+
+
 def equal_replacer(images: list[torch.Tensor]) -> list[torch.Tensor]:
     for i in range(len(images)):
         if images[i].dtype is torch.uint8:

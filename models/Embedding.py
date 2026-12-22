@@ -11,6 +11,7 @@ from models.FeatureStyleEncoder import FSencoder
 from models.Net import Net, get_segmentation
 from models.encoder4editing.utils.model_utils import setup_model, get_latents
 from utils.bicubic import BicubicDownSample
+from utils.image_utils import tensor_cache_key
 from utils.save_utils import save_gen_image, save_latents
 
 
@@ -35,6 +36,7 @@ class Embedding(nn.Module):
 
         self.downsample_512 = BicubicDownSample(factor=2)
         self.downsample_256 = BicubicDownSample(factor=4)
+        self._embedding_cache = {}
 
     def setup_dataloader(self, images: dict[torch.Tensor, list[str]] | list[torch.Tensor], batch_size=None):
         self.dataset = ImagesDataset(images)
@@ -57,10 +59,37 @@ class Embedding(nn.Module):
     def embedding_images(self, images_to_name: dict[torch.Tensor, list[str]], **kwargs) -> dict[
         str, dict[str, torch.Tensor]]:
         device = self.opts.device
-        self.setup_dataloader(images_to_name)
+        use_cache = not self.opts.save_all
+        apply_mixing = len(images_to_name) > 1
+        mixing = getattr(self.opts, 'mixing', None)
 
         name_to_embed = defaultdict(dict)
+        to_compute = {}
+        compute_keys = []
+        cached_count = 0
+        for image, names in images_to_name.items():
+            key = (tensor_cache_key(image), apply_mixing, mixing) if use_cache else None
+            cached = self._embedding_cache.get(key) if use_cache else None
+            if cached is not None:
+                for name in names:
+                    name_to_embed[name].update(cached)
+                cached_count += 1
+            else:
+                to_compute[image] = names
+                compute_keys.append(key)
+
+        if not to_compute:
+            print(f'[Embedding] cache hit ({cached_count} images)', flush=True)
+            return name_to_embed
+        if use_cache and cached_count:
+            print(f'[Embedding] {cached_count} cached, {len(to_compute)} to compute', flush=True)
+
+        self.setup_dataloader(to_compute)
+        offset = 0
         for image, names in self.dataloader:
+            batch_size = image.shape[0]
+            batch_keys = compute_keys[offset:offset + batch_size]
+            offset += batch_size
             image = image.to(device)
 
             im_512 = self.downsample_512(image)
@@ -79,10 +108,10 @@ class Embedding(nn.Module):
                                              start_layer=3, end_layer=3, layer_in=latent)  # [bs, 512, 32, 32]
 
             # BiSeNet
-            masks = torch.cat([get_segmentation(image.unsqueeze(0)) for image in self.to_bisenet(im_512)])
+            masks = torch.cat([get_segmentation(img.unsqueeze(0)) for img in self.to_bisenet(im_512)])
 
             # Mixing if we change the color or shape
-            if len(images_to_name) > 1:
+            if apply_mixing:
                 hair_mask = torch.where(masks == 13, torch.ones_like(masks, device=device),
                                         torch.zeros_like(masks, device=device))
                 hair_mask = F.interpolate(hair_mask.float(), size=(32, 32), mode='bicubic')
@@ -92,13 +121,18 @@ class Embedding(nn.Module):
                 latent_F = latent_F + self.opts.mixing * hair_mask * (latent_F_from_W - latent_F)
 
             for k, names in enumerate(names):
+                result = {
+                    'W': latent_W[k].unsqueeze(0),
+                    'F': latent_F[k].unsqueeze(0),
+                    'S': latent_S[k].unsqueeze(0),
+                    'mask': masks[k].unsqueeze(0),
+                    'image_256': im_256[k].unsqueeze(0),
+                    'image_norm_256': im_256_norm[k].unsqueeze(0),
+                }
+                if use_cache:
+                    self._embedding_cache[batch_keys[k]] = result
                 for name in names:
-                    name_to_embed[name]['W'] = latent_W[k].unsqueeze(0)
-                    name_to_embed[name]['F'] = latent_F[k].unsqueeze(0)
-                    name_to_embed[name]['S'] = latent_S[k].unsqueeze(0)
-                    name_to_embed[name]['mask'] = masks[k].unsqueeze(0)
-                    name_to_embed[name]['image_256'] = im_256[k].unsqueeze(0)
-                    name_to_embed[name]['image_norm_256'] = im_256_norm[k].unsqueeze(0)
+                    name_to_embed[name].update(result)
 
             if self.opts.save_all:
                 gen_W_im, _ = self.net.generator([latent_W], input_is_latent=True, return_latents=False)

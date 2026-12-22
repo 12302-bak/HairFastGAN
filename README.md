@@ -109,6 +109,12 @@ python main.py --face_path=6.png --shape_path=7.png --color_path=8.png \
     --input_dir=input --result_path=output/result.png
 ```
 
+* Folder batch mode: if `input_dir` contains three folders `face/`, `shape/` and `color/`, running without `--face_path` / `--file_path` automatically runs every `face x shape x color` combination and saves results to `output_dir/face/`:
+```
+python main.py --input_dir=input --output_dir=output
+```
+Explicit `--face_path/--shape_path/--color_path` still takes priority and keeps the original single-result behavior.
+
 * To run the batch version, first create an image triples file (face/shape/color):
 ```
 cat > example.txt << EOF

@@ -1,24 +1,53 @@
 import argparse
 import os
 import sys
+import time
 from pathlib import Path
 
 from torchvision.utils import save_image
 from tqdm.auto import tqdm
 
 from hair_swap import HairFast, get_parser
+from utils.image_utils import list_image_files
 
 
 def main(model_args, args):
+    load_start = time.perf_counter()
     hair_fast = HairFast(model_args)
+    print(f'[main] models loaded once in {time.perf_counter() - load_start:.2f}s', flush=True)
 
-    experiments: list[str | tuple[str, str, str]] = []
+    experiments: list[str | tuple[str | Path, str | Path, str | Path]] = []
+    folder_mode = False
     if args.file_path is not None:
         with open(args.file_path, 'r') as file:
             experiments.extend(file.readlines())
 
     if all(path is not None for path in (args.face_path, args.shape_path, args.color_path)):
         experiments.append((args.face_path, args.shape_path, args.color_path))
+
+    # If no explicit experiment was provided and input_dir contains face/shape/color folders,
+    # run face x shape x color combinations and save them under output_dir/face/.
+    if not experiments:
+        face_dir, shape_dir, color_dir = (args.input_dir / name for name in ('face', 'shape', 'color'))
+        if face_dir.is_dir() and shape_dir.is_dir() and color_dir.is_dir():
+            face_files = list_image_files(face_dir)
+            shape_files = list_image_files(shape_dir)
+            color_files = list_image_files(color_dir)
+            if not face_files or not shape_files or not color_files:
+                raise ValueError(
+                    f'Folder mode requires images in {face_dir}, {shape_dir} and {color_dir}')
+            experiments = [
+                (Path('face') / face_file, Path('shape') / shape_file, Path('color') / color_file)
+                for face_file in face_files
+                for shape_file in shape_files
+                for color_file in color_files
+            ]
+            folder_mode = True
+            print(
+                f'[main] folder mode: {len(face_files)} face x {len(shape_files)} shape x '
+                f'{len(color_files)} color = {len(experiments)} experiments -> {args.output_dir / "face"}',
+                flush=True,
+            )
 
     for exp in tqdm(experiments):
         if isinstance(exp, str):
@@ -33,7 +62,11 @@ def main(model_args, args):
         base_name = '_'.join([path.stem for path in (face_path, shape_path, color_path)])
         exp_name = base_name if model_args.save_all else None
 
-        if isinstance(exp, str) or args.result_path is None:
+        if folder_mode:
+            output_dir = args.output_dir / 'face'
+            os.makedirs(output_dir, exist_ok=True)
+            output_image_path = output_dir / f'{base_name}.png'
+        elif isinstance(exp, str) or args.result_path is None:
             os.makedirs(args.output_dir, exist_ok=True)
             output_image_path = args.output_dir / f'{base_name}.png'
         else:

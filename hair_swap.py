@@ -15,7 +15,7 @@ from models.Alignment import Alignment
 from models.Blending import Blending
 from models.Embedding import Embedding
 from models.Net import Net
-from utils.image_utils import equal_replacer
+from utils.image_utils import equal_replacer, tensor_cache_key
 from utils.seed import seed_setter
 from utils.shape_predictor import align_face
 from utils.time import bench_session
@@ -36,6 +36,7 @@ class HairFast:
         self.embed = Embedding(args, net=self.net)
         self.align = Alignment(args, self.embed.get_e4e_embed, net=self.net)
         self.blend = Blending(args, net=self.net)
+        self._align_cache = {}
 
     @seed_setter
     @bench_session
@@ -52,17 +53,38 @@ class HairFast:
         print(f'[HairFast] Embedding done in {time.perf_counter() - stage_start:.2f}s', flush=True)
 
         # Alignment stage
+        use_cache = not getattr(self.args, 'save_all', False)
+        face_key = tensor_cache_key(face)
+        shape_key = tensor_cache_key(shape)
+        color_key = tensor_cache_key(color)
+
         stage_start = time.perf_counter()
-        print('[HairFast] Shape alignment (Rotate + ShapeAdaptor + SEAN)...', flush=True)
-        align_shape = self.align.align_images('face', 'shape', name_to_embed, **kwargs)
-        print(f'[HairFast] Shape alignment done in {time.perf_counter() - stage_start:.2f}s', flush=True)
+        align_shape_key = (face_key, shape_key)
+        cached = use_cache and align_shape_key in self._align_cache
+        print('[HairFast] Shape alignment (Rotate + ShapeAdaptor + SEAN)...' + (' [cached]' if cached else ''), flush=True)
+        if cached:
+            align_shape = self._align_cache[align_shape_key]
+        else:
+            align_shape = self.align.align_images('face', 'shape', name_to_embed, **kwargs)
+            if use_cache:
+                self._align_cache[align_shape_key] = align_shape
+        print(f'[HairFast] Shape alignment done in {time.perf_counter() - stage_start:.2f}s'
+              + (' [cached]' if cached else ''), flush=True)
 
         # Shape Module stage for blending
         if shape is not color:
             stage_start = time.perf_counter()
-            print('[HairFast] Color shape module...', flush=True)
-            align_color = self.align.shape_module('face', 'color', name_to_embed, **kwargs)
-            print(f'[HairFast] Color shape module done in {time.perf_counter() - stage_start:.2f}s', flush=True)
+            align_color_key = (face_key, color_key)
+            cached = use_cache and align_color_key in self._align_cache
+            print('[HairFast] Color shape module...' + (' [cached]' if cached else ''), flush=True)
+            if cached:
+                align_color = self._align_cache[align_color_key]
+            else:
+                align_color = self.align.shape_module('face', 'color', name_to_embed, **kwargs)
+                if use_cache:
+                    self._align_cache[align_color_key] = align_color
+            print(f'[HairFast] Color shape module done in {time.perf_counter() - stage_start:.2f}s'
+                  + (' [cached]' if cached else ''), flush=True)
         else:
             align_color = align_shape
 
