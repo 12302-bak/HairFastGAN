@@ -49,6 +49,14 @@ def main(model_args, args):
                 flush=True,
             )
 
+    if not experiments:
+        available = sorted(p.name for p in args.input_dir.iterdir()) if args.input_dir.is_dir() else []
+        raise FileNotFoundError(
+            'No inference inputs found. Provide --face_path/--shape_path/--color_path, --file_path, '
+            f'or create {args.input_dir}/face, {args.input_dir}/shape, {args.input_dir}/color with images. '
+            f'Available entries in {args.input_dir}: {available}'
+        )
+
     for exp in tqdm(experiments):
         if isinstance(exp, str):
             file_1, file_2, file_3 = exp.split()
